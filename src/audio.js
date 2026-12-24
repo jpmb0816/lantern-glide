@@ -17,8 +17,13 @@
  *    behind a typeof guard) and is NOT covered by logic.js's DOM-free rule.
  */
 
-/** Master output volume (linear gain, 0..1). */
-const MASTER_VOLUME = 0.9;
+/**
+ * Master output volume (linear gain, 0..1). Held at 0.5 for headroom: the
+ * loudest single event (crash thud, body + crumple) peaks at ~1.1 pre-master
+ * and worst-case stacking (thud + chime + puff + wind) reaches ~1.9, so 0.5
+ * keeps every combination under 1.0 — no clipping when sounds stack.
+ */
+const MASTER_VOLUME = 0.5;
 /** Ambient wind loop volume — deliberately subtle. */
 const WIND_VOLUME = 0.06;
 
