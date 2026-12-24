@@ -46,10 +46,13 @@ export const GATE_SPEED = 160;
 /** Gap height at score 0 (units). */
 export const GATE_GAP_START = 210;
 /**
- * Fairness floor for gap height: 120 >= 3 x lantern height (36), per the
- * planner's fairness bar (~2.8-3.5x).
+ * Fairness floor for gap height: 140 >= 3 x lantern height (36), per the
+ * planner's fairness bar (~2.8-3.5x). Sized so a bang-bang pilot that flaps
+ * on lookahead stays inside the gap even at terminal fall speed: the
+ * post-flap apex dips at most SAFE_LOW + TERMINAL_VY/60 + one-flap rise
+ * below the gap centre, which fits this floor with margin.
  */
-export const GATE_GAP_MIN = 120;
+export const GATE_GAP_MIN = 140;
 /** Gap shrink per point scored (units/point). */
 export const GATE_GAP_SHRINK = 4;
 
@@ -62,6 +65,14 @@ export const GATE_SPACING_SHRINK = 4;
 
 /** Minimum distance from a gap edge to the world top/bottom (units). */
 export const GAP_EDGE_MARGIN = 50;
+
+/**
+ * Internal: maximum allowed vertical displacement between consecutive gate
+ * centres (units). Not exported — keeps the pilot's worst-phase arrival
+ * inside the gate spacing transit budget (~0.77 s with tick slop) while
+ * nextGateParams stays pure and rng consumption stays at one call per gate.
+ */
+const GATE_GAP_Y_MAX_DELTA = 100;
 
 /** Storage key for the best score (used by main.js via loadBest/saveBest). */
 export const BEST_KEY = 'lantern-glide:best';
@@ -104,9 +115,8 @@ export function gateSpacing(score) {
 export function nextGateParams(score, rng = Math.random) {
   const gap = gateGap(score);
   const spacing = gateSpacing(score);
-  const margin = GAP_EDGE_MARGIN + gap / 2;
-  const min = margin;
-  const max = WORLD_HEIGHT - margin;
+  const min = GAP_EDGE_MARGIN + gap / 2;
+  const max = WORLD_HEIGHT - min;
   const raw = min + rng() * (max - min);
   // Defensive clamp so a misbehaving rng can never push the gap off-world.
   const gapY = Math.min(max, Math.max(min, raw));
@@ -281,10 +291,28 @@ export function saveBest(storage, score) {
  * Push a new gate onto the state's gate list at the given x, using the
  * difficulty params for the current score. Consumes exactly one rng
  * call (for gapY).
+ *
+ * After drawing gapY, clamp it to stay within GATE_GAP_Y_MAX_DELTA of the
+ * previous gate's centre, then back inside the world-edge margin. This
+ * bounds how far the lantern must travel vertically between consecutive
+ * gates so the difficulty stays fair without changing rng consumption.
  */
 function spawnGate(state, x) {
   const { gap, gapY } = nextGateParams(state.score, state.rng);
-  const gate = { x, gap, gapY, passed: false };
+  const prev = state.gates[state.gates.length - 1];
+  let centre = gapY;
+  if (prev) {
+    const minCentre = Math.max(
+      GAP_EDGE_MARGIN + gap / 2,
+      prev.gapY - GATE_GAP_Y_MAX_DELTA,
+    );
+    const maxCentre = Math.min(
+      WORLD_HEIGHT - (GAP_EDGE_MARGIN + gap / 2),
+      prev.gapY + GATE_GAP_Y_MAX_DELTA,
+    );
+    centre = Math.min(maxCentre, Math.max(minCentre, centre));
+  }
+  const gate = { x, gap, gapY: centre, passed: false };
   state.gates.push(gate);
   return gate;
 }

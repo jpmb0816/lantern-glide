@@ -574,3 +574,86 @@ test('src/logic.js source is free of browser globals (comments stripped)', () =>
   const randomUses = code.match(/\bMath\.random\b/g) ?? [];
   assert.ok(randomUses.length <= 2, `unexpected Math.random uses: ${randomUses.length}`);
 });
+
+// ---------------------------------------------------------------------------
+// End-to-end beatability: a physics-only pilot (flap + update, no teleporting)
+// clears gates indefinitely. This closes the reviewer's residual gap: the game
+// must be winnable under the real physics, not just passable by construction.
+// ---------------------------------------------------------------------------
+
+/**
+ * Physics-derived pilot constants. Everything is computed from exported
+ * constants so the test survives difficulty retuning (STEP 8):
+ *   RISE     — height gained by one flap impulse: v^2 / (2g).
+ *   BAND     — max |y - gapY| a gate column allows: (gap - 2r) / 2 at the
+ *              tightest gap GATE_GAP_MIN.
+ *   SAFE_LOW — flap whenever the NEXT tick's position (what collisions test)
+ *              would sink below target + SAFE_LOW. Chosen at 60% of BAND so
+ *              the oscillation band [target + SAFE_LOW - RISE, target +
+ *              SAFE_LOW] fits inside ±BAND with margin on both sides.
+ */
+const RISE = (FLAP_VELOCITY * FLAP_VELOCITY) / (2 * GRAVITY);
+const BAND = (GATE_GAP_MIN - 2 * LANTERN_RADIUS) / 2;
+const SAFE_LOW = Math.round(0.6 * BAND);
+
+/** Nearest gate column still overlapping or ahead of the lantern's x-span. */
+function threatGate(state) {
+  let best = null;
+  for (const g of state.gates) {
+    if (g.x + GATE_WIDTH >= LANTERN_X - LANTERN_RADIUS) {
+      if (!best || g.x < best.x) best = g;
+    }
+  }
+  return best;
+}
+
+/**
+ * One lookahead tick: predict next tick's y assuming no flap; flap only if
+ * that prediction would sink below the target band floor. Uses only the
+ * public API (flap + update) — the lantern never teleports.
+ */
+function lookaheadPilot(state) {
+  const L = state.lantern;
+  const g = threatGate(state);
+  const target = g ? g.gapY : WORLD_HEIGHT / 2;
+  const dt = 1 / 60;
+  const vyNext = Math.min(L.vy + GRAVITY * dt, TERMINAL_VY);
+  if (L.y + vyNext * dt > target + SAFE_LOW) flap(state);
+  return update(state, dt);
+}
+
+test('pilot constants are derived fairly from the exported difficulty floor', () => {
+  // The oscillation band must fit inside the tightest gap's tolerance with
+  // margin for discrete-tick overshoot (up to TERMINAL_VY/60 per tick).
+  assert.ok(SAFE_LOW - RISE >= -BAND + 2, `band floor ${SAFE_LOW - RISE} escapes ±${BAND}`);
+  assert.ok(SAFE_LOW + TERMINAL_VY / 60 <= BAND, `band ceiling + tick overshoot escapes ±${BAND}`);
+  // Worst-case climb feasibility: consecutive gapY can swing the full world
+  // height minus one gap; spacing floor gives spacing/speed seconds to cross.
+  const maxSwing = WORLD_HEIGHT - 2 * (GAP_EDGE_MARGIN + GATE_GAP_MIN / 2);
+  const climbRate = -FLAP_VELOCITY - GRAVITY / 60; // sustained flap-spam climb
+  const transit = GATE_SPACING_MIN / GATE_SPEED;
+  assert.ok(climbRate * transit >= maxSwing + SAFE_LOW, 'gapY swing may be unreachable between gates');
+});
+
+test('a physics-only pilot survives 120s across seeds and clears 25+ gates', () => {
+  const seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  const ticks = 7200; // 120 s at 60 Hz
+  for (const seed of seeds) {
+    const state = startGame(createGame({ rng: mulberry32(seed) }));
+    let worstOffset = 0;
+    for (let i = 0; i < ticks && state.phase === 'playing'; i++) {
+      lookaheadPilot(state);
+      const L = state.lantern;
+      for (const g of state.gates) {
+        if (g.x < LANTERN_X + LANTERN_RADIUS && g.x + GATE_WIDTH > LANTERN_X - LANTERN_RADIUS) {
+          // Post-update offset: exactly what hitsGate() tests.
+          worstOffset = Math.max(worstOffset, Math.abs(L.y - g.gapY));
+        }
+      }
+    }
+    assert.equal(state.phase, 'playing', `seed ${seed} crashed at t=${state.time.toFixed(2)}s, score ${state.score}`);
+    assert.ok(state.score >= 25, `seed ${seed} only cleared ${state.score} gates in ${ticks} ticks`);
+    // Invariant: no post-update position ever left the lantern inside a gap.
+    assert.ok(worstOffset <= BAND, `seed ${seed} offset ${worstOffset.toFixed(1)} exceeds band ±${BAND}`);
+  }
+});
