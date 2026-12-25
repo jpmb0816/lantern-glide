@@ -56,6 +56,11 @@ enabled in [`.opencode/hearth-agents.json`](.opencode/hearth-agents.json):
 
 **Model used:** `qwen4` is the author's custom parameter set (not an official upstream model name), with a separate `qwen4-agent-<role>` profile for each agent. Requests are routed through `hearth`, the author's private agent pipeline, which is why the model ids carry the `hearth/` prefix. Hearth itself is not public, so the pipeline code is not included here.
 
+| Base model detail | Value |
+| --- | --- |
+| Size | 35 billion parameters, mixture-of-experts: only about 3 billion are active per token, so it runs on a home PC |
+| Version | Unsloth's `UD-IQ4_XS` quantization (about 4 bits per weight), roughly 32 GB on disk |
+
 The work followed a 9-step plan; each step is one commit, built by coder/tester/approver and passed by the
 reviewer (see `git log`):
 
