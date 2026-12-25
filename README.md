@@ -1,7 +1,7 @@
 # Lantern Glide
 
 > **🧪 Test project — built by AI agents.** This game was written end to end by a team of AI coding agents
-> running in [OpenCode](https://opencode.ai) on `qwen4-agent-*` models (served through a `hearth` provider).
+> running in [OpenCode](https://opencode.ai) on **`qwen4`**, the author's own custom model parameters (one `qwen4-agent-*` profile per role), served through **Hearth**, the author's agent pipeline (a private repository, not public).
 > It exists to test how well a multi-agent setup can plan, build, test and review a small project on its own.
 > Expect rough edges; it is not a maintained product.
 
@@ -54,7 +54,7 @@ enabled in [`.opencode/hearth-agents.json`](.opencode/hearth-agents.json):
 | [tester](.opencode/agent/tester.md) | `hearth/qwen4-agent-tester` | Writes and runs `tests/` with `node --test` | edit `tests/` only |
 | [reviewer](.opencode/agent/reviewer.md) | `hearth/qwen4-agent-reviewer` | Reviews diffs against the brief; `git` + `node --test` only | read-only |
 
-The exact underlying model behind the `qwen4-agent-*` names is not documented in this repo.
+**Model used:** `qwen4` is the author's custom parameter set (not an official upstream model name), with a separate `qwen4-agent-<role>` profile for each agent. Requests are routed through `hearth`, the author's private agent pipeline, which is why the model ids carry the `hearth/` prefix. Hearth itself is not public, so the pipeline code is not included here.
 
 The work followed a 9-step plan; each step is one commit, built by coder/tester/approver and passed by the
 reviewer (see `git log`):
